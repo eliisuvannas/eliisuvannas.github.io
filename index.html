@@ -788,6 +788,59 @@
       color: var(--neon-cyan);
       font-size: 15px;
     }
+
+    /* ==========================================
+       TAGASISIDE EFEKTID (ILUTULESTIK & THUMBS DOWN)
+       ========================================== */
+    .fx-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      pointer-events: none;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+
+    #fireworks-canvas {
+      position: fixed;
+      inset: 0;
+      z-index: 99;
+      pointer-events: none;
+    }
+
+    .thumbs-down-pop {
+      font-size: 135px;
+      line-height: 1;
+      filter: drop-shadow(0 0 28px rgba(255, 75, 114, 0.85));
+      animation: thumbsDownShake 1.1s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    @keyframes thumbsDownShake {
+      0% {
+        opacity: 0;
+        transform: scale(0.2) rotate(-25deg);
+      }
+      22% {
+        opacity: 1;
+        transform: scale(1.18) rotate(10deg);
+      }
+      38% {
+        transform: scale(0.95) rotate(-10deg);
+      }
+      54% {
+        transform: scale(1.05) rotate(6deg);
+      }
+      75% {
+        opacity: 1;
+        transform: scale(1) rotate(0deg);
+      }
+      100% {
+        opacity: 0;
+        transform: scale(0.75) translateY(35px);
+      }
+    }
   </style>
 </head>
 <body>
@@ -796,6 +849,10 @@
     <div id="bg-portraits"></div>
     <div class="bg-vignette"></div>
   </div>
+
+  <!-- Ilutulestiku lõuend ja tagasiside kiht -->
+  <canvas id="fireworks-canvas"></canvas>
+  <div id="fx-overlay" class="fx-overlay"></div>
 
   <div class="app">
     <!-- PEAMENÜÜ -->
@@ -937,6 +994,98 @@
     previewAudio.crossOrigin = "anonymous";
     let currentTracks = [];
     let currentTrackIdx = 0;
+
+    // ==========================================
+    // ILUTULESTIKU JA THUMBS DOWN EFEKTID
+    // ==========================================
+    const fwCanvas = document.getElementById("fireworks-canvas");
+    const fwCtx = fwCanvas.getContext("2d");
+    let particles = [];
+    let fwAnimId = null;
+
+    function resizeFireworksCanvas() {
+      fwCanvas.width = window.innerWidth;
+      fwCanvas.height = window.innerHeight;
+    }
+    window.addEventListener("resize", resizeFireworksCanvas);
+    resizeFireworksCanvas();
+
+    function spawnFireworkBurst(x, y) {
+      const colors = ["#48f5ff", "#ff57b9", "#b86bff", "#22e58b", "#ffe66d", "#ffffff"];
+      const count = 48;
+      for (let i = 0; i < count; i++) {
+        const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.2;
+        const speed = 2.2 + Math.random() * 5.2;
+        particles.push({
+          x,
+          y,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed,
+          alpha: 1,
+          decay: 0.016 + Math.random() * 0.015,
+          color: colors[Math.floor(Math.random() * colors.length)],
+          size: 2.5 + Math.random() * 2.5
+        });
+      }
+    }
+
+    function animateFireworks() {
+      fwCtx.clearRect(0, 0, fwCanvas.width, fwCanvas.height);
+      particles = particles.filter(p => p.alpha > 0.02);
+
+      particles.forEach(p => {
+        p.x += p.vx;
+        p.y += p.vy;
+        p.vy += 0.08; // kerge gravitatsioon
+        p.vx *= 0.98;
+        p.alpha -= p.decay;
+
+        fwCtx.save();
+        fwCtx.globalAlpha = Math.max(0, p.alpha);
+        fwCtx.fillStyle = p.color;
+        fwCtx.shadowColor = p.color;
+        fwCtx.shadowBlur = 10;
+        fwCtx.beginPath();
+        fwCtx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+        fwCtx.fill();
+        fwCtx.restore();
+      });
+
+      if (particles.length > 0) {
+        fwAnimId = requestAnimationFrame(animateFireworks);
+      } else {
+        fwCtx.clearRect(0, 0, fwCanvas.width, fwCanvas.height);
+        fwAnimId = null;
+      }
+    }
+
+    function triggerFireworks() {
+      const w = fwCanvas.width;
+      const h = fwCanvas.height;
+      spawnFireworkBurst(w * 0.5, h * 0.35);
+      setTimeout(() => spawnFireworkBurst(w * 0.25, h * 0.28), 160);
+      setTimeout(() => spawnFireworkBurst(w * 0.75, h * 0.3), 300);
+      setTimeout(() => spawnFireworkBurst(w * 0.5, h * 0.22), 450);
+
+      if (!fwAnimId) {
+        animateFireworks();
+      }
+    }
+
+    function triggerThumbsDown() {
+      const overlay = document.getElementById("fx-overlay");
+      overlay.innerHTML = "";
+      const emojiEl = document.createElement("div");
+      emojiEl.className = "thumbs-down-pop";
+      emojiEl.textContent = "👎";
+      overlay.appendChild(emojiEl);
+
+      setTimeout(() => {
+        if (overlay.contains(emojiEl)) {
+          overlay.removeChild(emojiEl);
+        }
+      }, 1120);
+    }
 
     // ==========================================
     // SVG PORTREEDE GENERAATOR
@@ -1321,9 +1470,11 @@
         score += 100;
         document.getElementById("score-val").textContent = score;
         playSfx("correct");
+        triggerFireworks();
       } else {
         selectedBtn.classList.add("wrong");
         playSfx("wrong");
+        triggerThumbsDown();
       }
 
       setTimeout(() => {
@@ -1333,7 +1484,7 @@
         } else {
           finishQuiz();
         }
-      }, 1150);
+      }, 1250);
     }
 
     function finishQuiz() {
